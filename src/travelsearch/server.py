@@ -12,11 +12,15 @@ mobile. Protect it with CONNECTOR_TOKEN (sent as `Authorization: Bearer <token>`
 from __future__ import annotations
 
 import os
+import threading
 from typing import Optional
 
 from mcp.server.mcpserver import MCPServer
 
 from . import service
+
+# Prevents overlapping background deal sweeps (one at a time).
+_WATCH_LOCK = threading.Lock()
 
 INSTRUCTIONS = """TravelSearch finds cheap cash flights and plans the trip.
 
@@ -151,18 +155,30 @@ def _auth_app(token: Optional[str]):
 
     app.add_route("/health", health, methods=["GET"])
 
-    async def run_watch_route(_request):
-        """Trigger the background deal sweep (called by the scheduler)."""
+    async def run_watch_route(request):
+        """Trigger the deal sweep. Returns instantly; sweep runs in the
+        background so a slow scheduler/cold start can't time it out.
+        Add ?wait=1 to run synchronously and get the summary (for testing).
+        """
+        import threading
+
         from starlette.concurrency import run_in_threadpool
 
         from . import service
 
         def _do() -> str:
-            with service.session() as ctx:
-                return service.run_watch(ctx)
+            if not _WATCH_LOCK.acquire(blocking=False):
+                return "watch already running"
+            try:
+                with service.session() as ctx:
+                    return service.run_watch(ctx)
+            finally:
+                _WATCH_LOCK.release()
 
-        summary = await run_in_threadpool(_do)
-        return PlainTextResponse(summary)
+        if request.query_params.get("wait"):
+            return PlainTextResponse(await run_in_threadpool(_do))
+        threading.Thread(target=_do, daemon=True).start()
+        return PlainTextResponse("watch started", status_code=202)
 
     app.add_route("/run-watch", run_watch_route, methods=["GET", "POST"])
 
