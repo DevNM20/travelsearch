@@ -307,3 +307,16 @@ def test_itinerary_uses_passed_city_not_colliding_route(ctx):
     # And without an explicit city, the expanded table still resolves the code.
     it2 = concierge.build_itinerary_for(ctx, "NONE", "BKK")
     assert it2.destination == "Bangkok"
+
+
+def test_watch_routes_round_trip():
+    from travelsearch import service
+
+    spec = "JFK-HND:1000:Tokyo,JFK-CDG:550:Paris,SFO-NRT"
+    canonical = service.format_watch_routes(service.parse_watch_routes(spec))
+    # Re-parsing the canonical form yields the same routes.
+    assert service.parse_watch_routes(canonical) == service.parse_watch_routes(spec)
+    preview = service.preview_watch_routes(spec)
+    assert "Tokyo" in preview and "under $1000" in preview
+    assert "JFK-HND:1000:Tokyo" in preview  # the paste-ready value is present
+    assert "didn't parse" in service.preview_watch_routes("nonsense")

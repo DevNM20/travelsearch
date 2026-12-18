@@ -236,6 +236,58 @@ def parse_watch_routes(spec: str) -> list[dict]:
     return routes
 
 
+def format_watch_routes(routes: list[dict]) -> str:
+    """Build a canonical WATCH_ROUTES string from parsed route dicts."""
+    parts: list[str] = []
+    for r in routes:
+        s = f"{r['origin']}-{r['destination']}"
+        if r.get("max_price_usd"):
+            s += f":{int(r['max_price_usd'])}"
+            if r.get("destination_city"):
+                s += f":{r['destination_city']}"
+        elif r.get("destination_city"):
+            s += f":{r['destination_city']}"
+        parts.append(s)
+    return ",".join(parts)
+
+
+def _watch_lines(routes: list[dict]) -> list[str]:
+    out = []
+    for r in routes:
+        price = f"under ${int(r['max_price_usd'])}" if r["max_price_usd"] else "any price"
+        city = r["destination_city"] or r["destination"]
+        out.append(f"- {r['origin']}→{r['destination']} ({city}) — {price}")
+    return out
+
+
+def watch_routes_summary(ctx: AgentContext) -> str:
+    """Human-readable list of the routes the background watcher checks."""
+    specs = parse_watch_routes(ctx.settings.watch_routes)
+    if not specs:
+        return ("No watch routes are configured yet. Tell me the routes and prices "
+                "and I'll give you a WATCH_ROUTES value to paste into Render.")
+    return "Your watcher currently checks:\n" + "\n".join(_watch_lines(specs))
+
+
+def preview_watch_routes(spec: str) -> str:
+    """Validate a proposed watch list and return the exact value to paste in Render."""
+    routes = parse_watch_routes(spec)
+    if not routes:
+        return ("That didn't parse into any valid routes. Use "
+                "'ORIGIN-DEST:MAXUSD:City', e.g. 'JFK-CDG:550:Paris'.")
+    canonical = format_watch_routes(routes)
+    lines = ["Here's the watch list this sets:"]
+    lines += _watch_lines(routes)
+    lines += [
+        "",
+        "To apply it: in Render open the travelsearch service → Environment → "
+        "edit WATCH_ROUTES → paste the value below → Save Changes (it redeploys).",
+        "",
+        canonical,
+    ]
+    return "\n".join(lines)
+
+
 def run_watch(ctx: AgentContext) -> str:
     """Check every configured watch route and DM any deal found. For the cron."""
     specs = parse_watch_routes(ctx.settings.watch_routes)

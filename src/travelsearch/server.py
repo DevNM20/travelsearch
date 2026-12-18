@@ -31,7 +31,12 @@ answers. After that, use their saved preferences as defaults.
 To search, call search_flights with at least a destination. Relay the per-agent
 narration it returns (each named agent reports what it did) and the deal details.
 The traveler can rename agents with set_agent_names. Points/award search is off
-in the free plan; say so if they ask for points."""
+in the free plan; say so if they ask for points.
+
+A background watcher checks saved routes on a schedule and DMs deals. To view it,
+call show_watch_routes. To change it, call show_watch_routes, apply the traveler's
+edit to that list, pass the full new list to preview_watch_routes, and give them
+the value it returns to paste into Render (the server can't set env vars itself)."""
 
 mcp = MCPServer("TravelSearch", instructions=INSTRUCTIONS)
 
@@ -130,6 +135,24 @@ def search_flights(
             cabin=cabin, when_start=when_start, when_end=when_end, max_price_usd=max_price_usd,
             trip_days=trip_days, notify=notify,
         )
+
+
+@mcp.tool()
+def show_watch_routes() -> str:
+    """Show the routes the background watcher automatically checks on a schedule."""
+    with service.session() as ctx:
+        return service.watch_routes_summary(ctx)
+
+
+@mcp.tool()
+def preview_watch_routes(watch_routes: str) -> str:
+    """Validate a proposed watch list and return the exact WATCH_ROUTES value to
+    paste into Render. Format: comma-separated "ORIGIN-DEST[:MAXUSD][:City]", e.g.
+    "JFK-CDG:550:Paris,JFK-HND:1000:Tokyo". To change the list, first call
+    show_watch_routes, apply the traveler's change to it, then pass the full new
+    list here. The server can't write env vars, so the traveler pastes the result
+    into Render; the value this returns is ready to paste as-is."""
+    return service.preview_watch_routes(watch_routes)
 
 
 def _auth_app(token: Optional[str]):
