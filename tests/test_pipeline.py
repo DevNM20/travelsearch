@@ -227,6 +227,35 @@ def test_search_explicit_round_trip_links_both_dates(ctx):
     assert " one-way" not in report.lower()   # never offered one-way
 
 
+def test_round_trip_combines_one_ways_when_native_empty():
+    from types import SimpleNamespace
+    from travelsearch.agents import cash_watcher
+    from travelsearch.config import CashConfig, DateWindow, RouteConfig
+
+    class FakeFares:
+        def search(self, origin, destination, d, cabin="economy", currency="usd",
+                   max_offers=30, return_date=""):
+            if return_date:
+                return []  # feed has no native round trip for exact dates
+            leg = {"JFK-LAX": ("AA", 148.0), "LAX-JFK": ("B6", 152.0)}.get(f"{origin}-{destination}")
+            if not leg:
+                return []
+            return [{"carrier": leg[0], "price_usd": leg[1], "price_original": leg[1],
+                     "currency": "USD", "date": d, "return_date": "", "cabin": cabin,
+                     "stops": 0, "deep_link": ""}]
+
+    route = RouteConfig(id="ASK", origin="JFK", destination="LAX",
+                        date_windows=[DateWindow(start="2027-01-17", end="2027-01-17")],
+                        cash=CashConfig(enabled=True, cabin="economy",
+                                        return_date="2027-01-24", stay_days=7))
+    fares = cash_watcher._round_trip_fares(SimpleNamespace(fares=FakeFares()),
+                                           route, "2027-01-17", "2027-01-24")
+    # Return leg WAS priced (LAX→JFK) and combined into a round trip.
+    assert fares and fares[0].estimated
+    assert fares[0].price_usd == pytest.approx(300.0)  # 148 out + 152 back
+    assert fares[0].date == "2027-01-17" and fares[0].return_date == "2027-01-24"
+
+
 def cash_watcher_mod():
     from travelsearch.agents import cash_watcher
     return cash_watcher

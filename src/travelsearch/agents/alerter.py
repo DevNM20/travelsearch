@@ -181,7 +181,8 @@ def _fare_line(deal: CashDeal, fare) -> str:
     stops = "nonstop" if fare.stops == 0 else f"{fare.stops} stop(s)"
     site = airline_site(fare.carrier)
     direct = f" · [book direct on {fare.carrier}]({site})" if site else ""
-    return (f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {_dates_label(fare)} — "
+    est = " _(≈ est.)_" if fare.estimated else ""
+    return (f"- **${fare.price_usd:,.0f}**{est} {fare.carrier} · {stops} · {_dates_label(fare)} — "
             f"[compare]({fare_link(deal, fare)}){direct}")
 
 
@@ -223,6 +224,9 @@ def render_cash_markdown(digest: CashDigest) -> str:
         "",
         f"**${f.price_usd:,.0f}** on {f.carrier} ({stops}) {trip}{drop}"
         f"{' · round-trip total' if f.return_date else ''}.",
+        *(["", "_≈ estimate: outbound + return one-way fares. The actual round trip "
+           "is usually equal or lower — the links below show the real round-trip price._"]
+          if f.estimated else []),
         "",
         "## 💳 How to book (direct with the airline)",
         *book_lines,

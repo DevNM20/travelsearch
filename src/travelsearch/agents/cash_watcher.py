@@ -79,25 +79,62 @@ def _round_trip_pairs(route: RouteConfig) -> list[tuple[str, str]]:
     return pairs
 
 
-def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
+def _one_way(ctx: AgentContext, origin: str, destination: str, d: str, cabin: str) -> list[dict]:
+    try:
+        return ctx.fares.search(origin, destination, d, cabin)
+    except Exception:  # noqa: BLE001 — one bad date/API hiccup must not kill the route
+        return []
+
+
+def _round_trip_fares(ctx: AgentContext, route: RouteConfig, dep: str, ret: str) -> list[CashFare]:
+    """Round-trip fares for one (outbound, return) pair.
+
+    Prefer a native round-trip price from the feed. When the feed has none for
+    these exact dates (common on the free tier), fall back to combining the
+    cheapest one-way on each leg — which guarantees we actually price the RETURN
+    flight. We never return a lone one-way; booking stays a single round trip.
+    """
     cabin = route.cash.cabin
+    o, d = route.origin, route.destination
+
+    # 1. Native round trip (one row prices both legs).
+    try:
+        native = ctx.fares.search(o, d, dep, cabin, return_date=ret)
+    except Exception:  # noqa: BLE001
+        native = []
+    out: list[CashFare] = []
+    if native:
+        for x in native:
+            if x["price_usd"] <= 0:
+                continue
+            out.append(CashFare(
+                carrier=x["carrier"], price_usd=x["price_usd"], currency=x["currency"],
+                price_original=x["price_original"], date=x["date"] or dep,
+                return_date=x.get("return_date") or ret, cabin=cabin,
+                stops=x["stops"], booking_url=x.get("deep_link", ""),
+            ))
+        if out:
+            return out
+
+    # 2. Fallback: combine the cheapest return one-way with each outbound one-way.
+    outbound = [x for x in _one_way(ctx, o, d, dep, cabin) if x["price_usd"] > 0]
+    inbound = [x for x in _one_way(ctx, d, o, ret, cabin) if x["price_usd"] > 0]
+    if not outbound or not inbound:
+        return []  # can't form a round trip — don't show a one-way
+    back = min(inbound, key=lambda x: x["price_usd"])["price_usd"]
+    for x in outbound:
+        out.append(CashFare(
+            carrier=x["carrier"], price_usd=x["price_usd"] + back, currency="USD",
+            price_original=x["price_usd"] + back, date=dep, return_date=ret,
+            cabin=cabin, stops=x["stops"], booking_url="", estimated=True,
+        ))
+    return out
+
+
+def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
     fares: list[CashFare] = []
     for dep, ret in _round_trip_pairs(route):
-        try:
-            offers = ctx.fares.search(route.origin, route.destination, dep, cabin, return_date=ret)
-        except Exception:  # noqa: BLE001 — one bad date/API hiccup must not kill the route
-            continue
-        for o in offers:
-            if o["price_usd"] <= 0:
-                continue
-            fares.append(
-                CashFare(
-                    carrier=o["carrier"], price_usd=o["price_usd"], currency=o["currency"],
-                    price_original=o["price_original"], date=o["date"] or dep,
-                    return_date=o.get("return_date") or ret,
-                    cabin=cabin, stops=o["stops"], booking_url=o.get("deep_link", ""),
-                )
-            )
+        fares.extend(_round_trip_fares(ctx, route, dep, ret))
     return fares
 
 

@@ -163,6 +163,10 @@ class CashFare(BaseModel):
     cabin: str = "economy"
     stops: int = 0
     booking_url: str = ""  # direct link to this fare (from the data provider)
+    # True when price_usd is the sum of two separate one-way fares (used when the
+    # feed has no native round-trip price for the exact dates). The real round
+    # trip is usually equal or cheaper; the booking link is still round-trip.
+    estimated: bool = False
 
 
 class CashDeal(BaseModel):

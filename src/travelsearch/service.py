@@ -79,6 +79,10 @@ def _build_route(profile: TravelerProfile, *, origin, destination, destination_c
                  return_date="") -> RouteConfig:
     origin = (origin or (profile.home_airports[0] if profile.home_airports else "")).upper()
     stay = trip_days or profile.trip_days or 7
+    # An explicit return date pins a single departure day — don't let a missing
+    # when_end drag both dates to the default window.
+    if return_date and when_start and not when_end:
+        when_end = when_start
     if not when_start or not when_end:
         when_start, when_end = _default_window()
     return RouteConfig(
