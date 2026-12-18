@@ -18,9 +18,18 @@ from ..models import AwardStrategy, FlightDeal, Itinerary, NeighborhoodCluster, 
 _DEST_INFO = {
     "HND": ("Tokyo", "JPY", 8000, 1500),
     "NRT": ("Tokyo", "JPY", 8000, 1500),
+    "TYO": ("Tokyo", "JPY", 8000, 1500),
     "LHR": ("London", "GBP", 60, 15),
     "CDG": ("Paris", "EUR", 60, 12),
+    "AMS": ("Amsterdam", "EUR", 70, 15),
+    "BER": ("Berlin", "EUR", 60, 12),
+    "PVG": ("Shanghai", "CNY", 300, 40),
+    "SHA": ("Shanghai", "CNY", 300, 40),
+    "BKK": ("Bangkok", "THB", 1200, 200),
     "JFK": ("New York", "USD", 80, 15),
+    "LAX": ("Los Angeles", "USD", 80, 25),
+    "ATL": ("Atlanta", "USD", 70, 20),
+    "STL": ("St. Louis", "USD", 60, 15),
 }
 _DEFAULT_INFO = ("your destination", "USD", 70, 15)
 
@@ -53,16 +62,29 @@ def build_itinerary(ctx: AgentContext, deal: FlightDeal, strategy: AwardStrategy
     return build_itinerary_for(ctx, deal.route_id, deal.destination)
 
 
-def build_itinerary_for(ctx: AgentContext, route_id: str, destination: str) -> Itinerary:
+def build_itinerary_for(
+    ctx: AgentContext,
+    route_id: str,
+    destination: str,
+    *,
+    destination_city: str = "",
+    neighborhoods: Optional[list[str]] = None,
+    trip_days: int = 0,
+) -> Itinerary:
     """Deterministic itinerary using seed POIs + geocoding + live FX.
 
-    Works for both award and cash deals (needs only route id + destination)."""
+    Prefers explicit destination_city/neighborhoods/trip_days (so callers that
+    reuse a single route id, like the connector, get the right city); falls back
+    to the stored route only when those aren't supplied."""
     route: Optional[RouteConfig] = ctx.settings.route(route_id)
-    neighborhoods = route.neighborhoods if route else []
-    trip_days = route.trip_days if route else 5
+    if neighborhoods is None:
+        neighborhoods = route.neighborhoods if route else []
+    if not trip_days:
+        trip_days = route.trip_days if route else 5
     city, currency, food_local, transit_local = dest_info(destination)
-    if route and route.destination_city:
-        city = route.destination_city
+    chosen_city = destination_city or (route.destination_city if route else "")
+    if chosen_city:
+        city = chosen_city
 
     clusters: list[NeighborhoodCluster] = []
     for nb in neighborhoods:

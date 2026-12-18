@@ -292,3 +292,18 @@ def test_run_watch_dms(ctx):
     assert "Checked 1 route" in summary
     assert "deal found" in summary.lower()
     assert "Discord DM" in summary
+
+
+def test_itinerary_uses_passed_city_not_colliding_route(ctx):
+    from travelsearch.agents import concierge
+    from travelsearch.config import RouteConfig
+
+    # Two routes share the connector's id "ASK"; the first is Amsterdam.
+    ctx.settings.routes.append(RouteConfig(id="ASK", origin="JFK", destination="AMS",
+                                           destination_city="Amsterdam"))
+    # Building for Tokyo must yield Tokyo, not the first ASK route's city.
+    it = concierge.build_itinerary_for(ctx, "ASK", "TYO", destination_city="Tokyo")
+    assert it.destination == "Tokyo"
+    # And without an explicit city, the expanded table still resolves the code.
+    it2 = concierge.build_itinerary_for(ctx, "NONE", "BKK")
+    assert it2.destination == "Bangkok"

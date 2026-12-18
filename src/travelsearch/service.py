@@ -129,8 +129,6 @@ def search_cash(
         return ("I don't know your home airport yet — tell me where you fly from "
                 "(or include it in the request), and I'll search.")
 
-    ctx.settings.routes.append(route)  # so Concierge can resolve id "ASK"
-
     lines: list[str] = []
     target = route.cash.max_price_usd
 
@@ -155,8 +153,13 @@ def search_cash(
                         f"{route.origin}→{route.destination}.\n")
         return "\n".join(lines)
 
-    # 🗺️ Concierge — itinerary
-    itinerary = concierge.build_itinerary_for(ctx, route.id, route.destination)
+    # 🗺️ Concierge — itinerary (pass the city explicitly; route id is shared)
+    itinerary = concierge.build_itinerary_for(
+        ctx, route.id, route.destination,
+        destination_city=route.destination_city,
+        neighborhoods=route.neighborhoods,
+        trip_days=route.trip_days,
+    )
     nb = ", ".join(c.name for c in itinerary.clusters) or "key areas"
     lines.append(f"🗺️ **{p_conc}** built a {itinerary.trip_days}-day {itinerary.destination} plan "
                  f"across {nb}, ~${itinerary.daily_total_usd:,.0f}/day.")
