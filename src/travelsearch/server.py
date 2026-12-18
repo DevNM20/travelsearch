@@ -160,7 +160,12 @@ def _auth_app(token: Optional[str]):
         async def dispatch(self, request, call_next):
             if request.url.path.rstrip("/") in ("", "/health"):
                 return await call_next(request)
-            if request.headers.get("Authorization") != f"Bearer {token}":
+            # Accept the token either as a bearer header or a ?token= query
+            # param, since some connector UIs only let you paste a URL.
+            header = request.headers.get("Authorization", "")
+            via_header = header == f"Bearer {token}"
+            via_query = request.query_params.get("token") == token
+            if not (via_header or via_query):
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
             return await call_next(request)
 
