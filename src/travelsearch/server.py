@@ -151,6 +151,21 @@ def _auth_app(token: Optional[str]):
 
     app.add_route("/health", health, methods=["GET"])
 
+    async def run_watch_route(_request):
+        """Trigger the background deal sweep (called by the scheduler)."""
+        from starlette.concurrency import run_in_threadpool
+
+        from . import service
+
+        def _do() -> str:
+            with service.session() as ctx:
+                return service.run_watch(ctx)
+
+        summary = await run_in_threadpool(_do)
+        return PlainTextResponse(summary)
+
+    app.add_route("/run-watch", run_watch_route, methods=["GET", "POST"])
+
     if not token:
         return app
 

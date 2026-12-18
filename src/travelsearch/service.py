@@ -196,3 +196,57 @@ def _notify(ctx: AgentContext, profile: TravelerProfile, digest) -> str:
         db.mark_alerted(ctx.conn, key)
         return "channel"
     return "none"
+
+
+# --- Background watcher ----------------------------------------------------
+
+
+def parse_watch_routes(spec: str) -> list[dict]:
+    """Parse $WATCH_ROUTES into route dicts.
+
+    Format: comma-separated "ORIGIN-DEST[:MAXUSD][:City]".
+    e.g. "JFK-HND:700:Tokyo, JFK-LHR:500:London"
+    """
+    routes: list[dict] = []
+    for raw in spec.split(","):
+        entry = raw.strip()
+        if not entry:
+            continue
+        parts = [p.strip() for p in entry.split(":")]
+        od = parts[0].replace("→", "-").replace(">", "-")
+        if "-" not in od:
+            continue
+        origin, dest = (s.strip().upper() for s in od.split("-", 1))
+        if not origin or not dest:
+            continue
+        max_usd: Optional[float] = None
+        city = ""
+        if len(parts) >= 2 and parts[1]:
+            try:
+                max_usd = float(parts[1])
+            except ValueError:
+                city = parts[1]
+        if len(parts) >= 3 and parts[2]:
+            city = parts[2]
+        routes.append({"origin": origin, "destination": dest,
+                       "destination_city": city, "max_price_usd": max_usd})
+    return routes
+
+
+def run_watch(ctx: AgentContext) -> str:
+    """Check every configured watch route and DM any deal found. For the cron."""
+    specs = parse_watch_routes(ctx.settings.watch_routes)
+    if not specs:
+        return ("No WATCH_ROUTES configured. Set WATCH_ROUTES on the host, e.g. "
+                "'JFK-HND:700:Tokyo,JFK-LHR:500:London'.")
+    reports: list[str] = []
+    for r in specs:
+        reports.append(search_cash(
+            ctx,
+            destination=r["destination"],
+            origin=r["origin"],
+            destination_city=r["destination_city"],
+            max_price_usd=r["max_price_usd"],
+            notify=True,
+        ))
+    return f"Checked {len(specs)} route(s).\n\n" + "\n\n====\n\n".join(reports)

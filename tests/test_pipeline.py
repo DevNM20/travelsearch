@@ -268,3 +268,27 @@ def test_service_search_needs_home_airport(ctx):
     # No profile, no origin given → asks for home airport instead of crashing.
     msg = service.search_cash(ctx, destination="HND")
     assert "home airport" in msg.lower()
+
+
+def test_parse_watch_routes():
+    from travelsearch import service
+
+    routes = service.parse_watch_routes("JFK-HND:700:Tokyo, JFK-LHR:500, SFO-NRT")
+    assert len(routes) == 3
+    assert routes[0] == {"origin": "JFK", "destination": "HND",
+                         "destination_city": "Tokyo", "max_price_usd": 700.0}
+    assert routes[1]["max_price_usd"] == 500.0 and routes[1]["destination_city"] == ""
+    assert routes[2]["origin"] == "SFO" and routes[2]["max_price_usd"] is None
+    assert service.parse_watch_routes("") == []
+    assert service.parse_watch_routes("garbage") == []
+
+
+def test_run_watch_dms(ctx):
+    from travelsearch import service
+
+    ctx.settings.watch_routes = "JFK-HND:700:Tokyo"
+    ctx.settings.discord_user_id = "340957734566625302"
+    summary = service.run_watch(ctx)
+    assert "Checked 1 route" in summary
+    assert "deal found" in summary.lower()
+    assert "Discord DM" in summary

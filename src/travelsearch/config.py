@@ -74,6 +74,10 @@ class Settings(BaseModel):
     discord_bot_token: Optional[str] = None
     discord_user_id: Optional[str] = None  # DM recipient; survives the ephemeral DB
     connector_token: Optional[str] = None  # shared secret guarding the MCP server
+    # Routes the background watcher checks on a schedule, from $WATCH_ROUTES.
+    # Format: "ORIGIN-DEST[:MAXUSD][:City]" entries, comma-separated.
+    # e.g. "JFK-HND:700:Tokyo,JFK-LHR:500:London"
+    watch_routes: str = ""
     anthropic_api_key: Optional[str] = None
     mock: bool = False
     model: str = "claude-opus-5-5"
@@ -100,6 +104,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     settings.discord_bot_token = os.environ.get("DISCORD_BOT_TOKEN") or None
     settings.discord_user_id = os.environ.get("DISCORD_USER_ID") or None
     settings.connector_token = os.environ.get("CONNECTOR_TOKEN") or None
+    settings.watch_routes = os.environ.get("WATCH_ROUTES", "") or ""
     settings.anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY") or None
     settings.mock = os.environ.get("TRAVELSEARCH_MOCK", "0") in ("1", "true", "True")
     if os.environ.get("TRAVELSEARCH_DB"):
