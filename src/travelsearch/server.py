@@ -132,7 +132,19 @@ def _auth_app(token: Optional[str]):
     """Wrap the streamable-HTTP app with a /health route and a bearer-token gate."""
     from starlette.responses import JSONResponse, PlainTextResponse
 
-    app = mcp.streamable_http_app()
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    # The bearer token below (plus HTTPS on the host) is our access control, so
+    # the transport's localhost-only DNS-rebinding guard would just block the
+    # public host Claude's cloud connects through. Allow configured hosts, or
+    # disable the guard entirely when none are listed.
+    allowed = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()]
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=bool(allowed),
+        allowed_hosts=allowed,
+        allowed_origins=["*"] if not allowed else [f"https://{h}" for h in allowed],
+    )
+    app = mcp.streamable_http_app(transport_security=security)
 
     async def health(_request):
         return PlainTextResponse("ok")
