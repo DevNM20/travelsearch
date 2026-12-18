@@ -97,6 +97,7 @@ def search_with_report(ctx: AgentContext, route: RouteConfig) -> tuple[Optional[
         "fares": len(fares),
         "cheapest": min((f.price_usd for f in fares), default=0.0),
         "firing": len(firing),
+        "fares_list": fares,  # all fares found, so callers can show them w/o a "deal"
     }
     if not firing:
         return None, stats

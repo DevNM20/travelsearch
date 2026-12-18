@@ -262,6 +262,18 @@ def test_service_search_narrates_and_dms(ctx):
     assert "Discord DM" in report  # DM path taken (user id set + mock bot)
 
 
+def test_search_shows_links_even_without_a_target(ctx):
+    from travelsearch import service
+
+    # No price target → nothing "fires", but the user still wants the flights+links.
+    report = service.search_cash(ctx, destination="HND", origin="JFK",
+                                 max_price_usd=0, notify=True)
+    assert "cheapest flights" in report.lower()
+    assert "google.com/travel/flights" in report  # compare links present
+    assert "book direct on" in report               # airline-direct present
+    assert "Discord DM" not in report               # not a deal → no DM
+
+
 def test_service_search_needs_home_airport(ctx):
     from travelsearch import service
 

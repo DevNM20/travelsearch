@@ -195,7 +195,8 @@ def _ranked_fares(deal: CashDeal, limit: int = 5) -> list:
 def render_cash_markdown(digest: CashDigest) -> str:
     d, it = digest.deal, digest.itinerary
     f = d.best_fare
-    reason = {"cash_price_drop": "Cash price drop", "under_target_price": "Below your target price"}.get(
+    reason = {"cash_price_drop": "Cash price drop", "under_target_price": "Below your target price",
+              "found": "Cheapest flights found"}.get(
         d.reason, "Cheap fare"
     )
     drop = f" ({d.drop_pct * 100:.0f}% below baseline)" if d.drop_pct else ""

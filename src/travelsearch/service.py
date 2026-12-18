@@ -15,6 +15,7 @@ from . import db
 from .agents import alerter, cash_watcher, concierge
 from .config import CashConfig, DateWindow, RouteConfig, Settings, load_settings
 from .context import AgentContext
+from .models import CashDeal
 from .profile import TravelerProfile, onboarding_questions
 
 
@@ -146,12 +147,25 @@ def search_cash(
     lines.append(f"💳 **{p_banker}** is on standby — points search is off in the free plan "
                  f"(flip it on later with an award key).")
 
-    if deal is None:
-        bar = f"at/below ${target:,.0f}" if target else "below its usual baseline"
-        lines.append(f"🗺️ **{p_conc}** is holding — no fare came in {bar} this time.")
-        lines.insert(0, f"🧭 **Team {profile.team_name}** — no deal yet for "
+    # No fares at all from the provider → nothing to show.
+    if not stats.get("fares_list"):
+        lines.append(f"🗺️ **{p_conc}** has nothing to plan — no fares came back for these dates.")
+        lines.insert(0, f"🧭 **Team {profile.team_name}** — no fares found for "
                         f"{route.origin}→{route.destination}.\n")
         return "\n".join(lines)
+
+    # We found fares. Always show them (with links). A "deal" (beat the target or
+    # dropped vs baseline) is additionally DM'd; a plain result is shown, not DM'd.
+    is_deal = deal is not None
+    if is_deal:
+        result = deal
+    else:
+        fares_list = stats["fares_list"]
+        best = min(fares_list, key=lambda f: f.price_usd)
+        result = CashDeal(
+            route_id=route.id, origin=route.origin, destination=route.destination,
+            best_fare=best, fares=fares_list, reason="found",
+        )
 
     # 🗺️ Concierge — itinerary (pass the city explicitly; route id is shared)
     itinerary = concierge.build_itinerary_for(
@@ -164,9 +178,9 @@ def search_cash(
     lines.append(f"🗺️ **{p_conc}** built a {itinerary.trip_days}-day {itinerary.destination} plan "
                  f"across {nb}, ~${itinerary.daily_total_usd:,.0f}/day.")
 
-    # 📣 Herald — assemble + DM
-    digest = alerter.build_cash_digest(ctx, deal, itinerary)
-    if notify:
+    # 📣 Herald — assemble, and DM only when it's an actual deal
+    digest = alerter.build_cash_digest(ctx, result, itinerary)
+    if is_deal and notify:
         sent = _notify(ctx, profile, digest)
         if sent == "dm":
             lines.append(f"📣 **{p_herald}** sent the details to your Discord DMs.")
@@ -174,11 +188,19 @@ def search_cash(
             lines.append(f"📣 **{p_herald}** posted the details to your Discord channel.")
         else:
             lines.append(f"📣 **{p_herald}** has the alert ready (Discord not configured yet).")
-    else:
+    elif is_deal:
         lines.append(f"📣 **{p_herald}** is holding the alert (you asked not to notify).")
+    else:
+        bar = f"at/below ${target:,.0f}" if target else "a deal threshold"
+        lines.append(f"📣 **{p_herald}** didn't DM this — nothing beat {bar}, "
+                     f"but here are the cheapest flights right now.")
 
-    header = (f"🧭 **Team {profile.team_name}** — deal found: "
-              f"{route.origin}→{route.destination}, ${deal.best_fare.price_usd:,.0f}\n")
+    if is_deal:
+        header = (f"🧭 **Team {profile.team_name}** — deal found: "
+                  f"{route.origin}→{route.destination}, ${result.best_fare.price_usd:,.0f}\n")
+    else:
+        header = (f"🧭 **Team {profile.team_name}** — cheapest flights: "
+                  f"{route.origin}→{route.destination}, from ${result.best_fare.price_usd:,.0f}\n")
     return header + "\n".join(lines) + "\n\n---\n\n" + digest.markdown
 
 
