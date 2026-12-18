@@ -44,16 +44,19 @@ def _parse_offers(raw: list[dict], cabin: str) -> list[dict]:
             continue
         carrier = (item.get("airline") or "").strip() or "??"
         dep = (item.get("departure_at") or "")[:10]
+        ret = (item.get("return_at") or "")[:10]  # present on round-trip rows
         stops = int(item.get("transfers") or 0)
         link = item.get("link") or ""
         out.append(
             {
                 "carrier": carrier,
                 # Data API returns prices already in the requested currency.
+                # For a round trip this is the full both-legs total.
                 "price_usd": total,
                 "price_original": total,
                 "currency": "USD",
                 "date": dep,
+                "return_date": ret,
                 "cabin": cabin,
                 "stops": stops,
                 "deep_link": (_AVIASALES_WEB + link) if link else "",
@@ -83,11 +86,14 @@ class TravelpayoutsClient:
         cabin: str = "economy",
         currency: str = "usd",
         max_offers: int = 30,
+        return_date: str = "",
     ) -> list[dict]:
+        """Cheapest fares for a route. With return_date set, prices ROUND TRIPS
+        (both legs in one total); without it, one-way outbound fares."""
         if self.mock:
             raw = self._load_fixture()
         else:
-            raw = self._fetch(origin, destination, departure_date, currency, max_offers)
+            raw = self._fetch(origin, destination, departure_date, currency, max_offers, return_date)
         return _parse_offers(raw, cabin)
 
     def _load_fixture(self) -> list[dict]:
@@ -101,6 +107,7 @@ class TravelpayoutsClient:
         departure_date: str,
         currency: str,
         max_offers: int,
+        return_date: str = "",
     ) -> list[dict]:
         if not self.token:
             raise RuntimeError(
@@ -113,11 +120,14 @@ class TravelpayoutsClient:
             "destination": destination,
             "departure_at": departure_date,
             "currency": currency.lower(),
-            "one_way": "true",
+            # Round trip when a return date is given, else one-way outbound.
+            "one_way": "false" if return_date else "true",
             "direct": "false",
             "sorting": "price",
             "limit": max_offers,
         }
+        if return_date:
+            params["return_at"] = return_date
         headers = {
             "X-Access-Token": self.token,
             "Accept": "application/json",

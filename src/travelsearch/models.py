@@ -158,7 +158,8 @@ class CashFare(BaseModel):
     price_usd: float
     currency: str = "USD"
     price_original: float = 0.0
-    date: str = ""
+    date: str = ""  # outbound departure date (ISO)
+    return_date: str = ""  # return date (ISO); set on round trips, "" = one-way
     cabin: str = "economy"
     stops: int = 0
     booking_url: str = ""  # direct link to this fare (from the data provider)

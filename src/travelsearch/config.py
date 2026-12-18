@@ -33,6 +33,11 @@ class CashConfig(BaseModel):
     max_price_usd: float = 0.0  # fire when a fare is at/below this (0 = ignore absolute)
     sample_every_days: int = 3  # how densely to sample dates in each window
     max_samples: int = 10  # cap API calls per window
+    # Round-trip search. Everything is a round trip (never one-way). With an
+    # explicit return_date we price exactly that outbound/return pair; otherwise
+    # each sampled departure is paired with a return stay_days later.
+    return_date: str = ""
+    stay_days: int = 0  # length of the return trip when no explicit return_date
 
 
 class RouteConfig(BaseModel):

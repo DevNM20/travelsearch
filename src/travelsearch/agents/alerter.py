@@ -149,9 +149,11 @@ _AIRLINE_SITE = {
 }
 
 
-def _google_flights_link(origin: str, destination: str, date: str) -> str:
-    q = quote_plus(f"Flights from {origin} to {destination} on {date}")
-    return f"https://www.google.com/travel/flights?q={q}"
+def _google_flights_link(origin: str, destination: str, date: str, return_date: str = "") -> str:
+    text = f"Flights from {origin} to {destination} on {date}"
+    if return_date:
+        text += f" returning {return_date}"  # round-trip search on Google Flights
+    return f"https://www.google.com/travel/flights?q={quote_plus(text)}"
 
 
 def airline_site(carrier: str) -> str:
@@ -161,19 +163,25 @@ def airline_site(carrier: str) -> str:
 
 def fare_link(deal: CashDeal, fare) -> str:
     """Primary link to compare/book a fare: Google Flights (hands off to the
-    airline's own site to book direct), never the OTA deep link."""
-    return _google_flights_link(deal.origin, deal.destination, fare.date)
+    airline's own site to book direct), never the OTA deep link. Round trip
+    whenever the fare carries a return date."""
+    return _google_flights_link(deal.origin, deal.destination, fare.date, fare.return_date)
 
 
 def cash_booking_link(deal: CashDeal) -> str:
     return fare_link(deal, deal.best_fare)
 
 
+def _dates_label(fare) -> str:
+    """'Jan 17 → Jan 24' for a round trip, else just the departure date."""
+    return f"{fare.date} → {fare.return_date}" if fare.return_date else fare.date
+
+
 def _fare_line(deal: CashDeal, fare) -> str:
     stops = "nonstop" if fare.stops == 0 else f"{fare.stops} stop(s)"
     site = airline_site(fare.carrier)
     direct = f" · [book direct on {fare.carrier}]({site})" if site else ""
-    return (f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {fare.date} — "
+    return (f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {_dates_label(fare)} — "
             f"[compare]({fare_link(deal, fare)}){direct}")
 
 
@@ -182,7 +190,7 @@ def _ranked_fares(deal: CashDeal, limit: int = 5) -> list:
     seen: set = set()
     out: list = []
     for fare in sorted(deal.fares or [deal.best_fare], key=lambda x: x.price_usd):
-        key = (fare.carrier, fare.date, round(fare.price_usd, 2), fare.booking_url)
+        key = (fare.carrier, fare.date, fare.return_date, round(fare.price_usd, 2), fare.booking_url)
         if key in seen:
             continue
         seen.add(key)
@@ -201,6 +209,8 @@ def render_cash_markdown(digest: CashDigest) -> str:
     )
     drop = f" ({d.drop_pct * 100:.0f}% below baseline)" if d.drop_pct else ""
     stops = "nonstop" if f.stops == 0 else f"{f.stops} stop(s)"
+    arrow = "⇄" if f.return_date else "→"
+    trip = f"round trip {_dates_label(f)}" if f.return_date else f"for {f.date}"
     # Up to 5 cheapest distinct fares, best first, each with its own link.
     ranked = _ranked_fares(d, 5)
     best_site = airline_site(f.carrier)
@@ -209,9 +219,10 @@ def render_cash_markdown(digest: CashDigest) -> str:
         book_lines.append(f"- Or book direct on [{f.carrier}'s website]({best_site}) — best for changes/cancellations")
     book_lines.append("_Tip: always book on the airline's own site, not a third-party, so you get full service if plans change._")
     lines = [
-        f"# 💵 {reason}: {d.origin} → {d.destination} in {f.cabin.title()}",
+        f"# 💵 {reason}: {d.origin} {arrow} {d.destination} in {f.cabin.title()}",
         "",
-        f"**${f.price_usd:,.0f}** on {f.carrier} ({stops}) for {f.date}{drop}.",
+        f"**${f.price_usd:,.0f}** on {f.carrier} ({stops}) {trip}{drop}"
+        f"{' · round-trip total' if f.return_date else ''}.",
         "",
         "## 💳 How to book (direct with the airline)",
         *book_lines,
@@ -227,8 +238,10 @@ def render_cash_markdown(digest: CashDigest) -> str:
 
 def build_cash_digest(ctx: AgentContext, deal: CashDeal, itinerary: Itinerary) -> CashDigest:
     f = deal.best_fare
+    arrow = "⇄" if f.return_date else "→"
+    rt = " round-trip" if f.return_date else ""
     digest = CashDigest(
-        title=f"{deal.origin}→{deal.destination} {f.cabin} · ${f.price_usd:,.0f} cash ({f.carrier})",
+        title=f"{deal.origin}{arrow}{deal.destination} {f.cabin} · ${f.price_usd:,.0f}{rt} cash ({f.carrier})",
         deal=deal,
         itinerary=itinerary,
         booking_url=cash_booking_link(deal),
@@ -244,12 +257,12 @@ def _cash_embed(digest: CashDigest) -> dict:
     links = "\n".join(_fare_line(d, x) for x in ranked)[:1024]
     return {
         "title": digest.title,
-        "description": f"{'Nonstop' if f.stops == 0 else str(f.stops) + ' stop(s)'} on {f.carrier}, {f.date}.",
+        "description": f"{'Nonstop' if f.stops == 0 else str(f.stops) + ' stop(s)'} on {f.carrier}, {_dates_label(f)}.",
         "url": digest.booking_url,
         "fields": [
-            {"name": "Price", "value": f"${f.price_usd:,.0f}", "inline": True},
+            {"name": "Price", "value": f"${f.price_usd:,.0f}" + (" rt" if f.return_date else ""), "inline": True},
             {"name": "Cabin", "value": f.cabin.title(), "inline": True},
-            {"name": "Date", "value": f.date, "inline": True},
+            {"name": "Dates" if f.return_date else "Date", "value": _dates_label(f), "inline": True},
             {"name": "✈️ Book a fare", "value": links or "—", "inline": False},
             {
                 "name": "Daily budget",

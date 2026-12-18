@@ -28,8 +28,12 @@ First run: if show_profile reports no profile, walk the traveler through
 get_onboarding_questions one at a time, then call save_profile with their
 answers. After that, use their saved preferences as defaults.
 
-To search, call search_flights with at least a destination. Relay the per-agent
-narration it returns (each named agent reports what it did) and the deal details.
+To search, call search_flights with at least a destination. Every search is a
+ROUND TRIP — never offer a one-way. When the traveler gives two dates (e.g.
+"LAX Jan 17-24"), pass when_start as the departure and return_date as the return.
+For a flexible trip, pass when_start/when_end as the departure window and
+trip_days as the stay length. Relay the per-agent narration it returns (each
+named agent reports what it did) and the deal details.
 ALWAYS include the actual booking links from the result verbatim — the Google
 Flights "compare" link and the "book direct on <airline>" link for each flight —
 as clickable markdown links. Never drop or summarize them away; the traveler
@@ -122,21 +126,29 @@ def search_flights(
     cabin: str = "",
     when_start: str = "",
     when_end: str = "",
+    return_date: str = "",
     max_price_usd: Optional[float] = None,
     trip_days: int = 0,
     notify: bool = True,
 ) -> str:
-    """Search cheap cash flights to a destination and plan the trip.
+    """Search cheap ROUND-TRIP cash flights to a destination and plan the trip.
 
-    destination/origin are city names or IATA codes. Dates are ISO (YYYY-MM-DD);
-    leave blank to use a default upcoming window. Uses saved profile defaults for
-    anything omitted. Returns a per-agent narrated report plus the deal.
+    Every search is a round trip (never one-way). destination/origin are city
+    names or IATA codes; dates are ISO (YYYY-MM-DD).
+
+    - Specific trip (e.g. "LAX Jan 17-24"): pass when_start as the DEPARTURE
+      date and return_date as the RETURN date. Prices that exact round trip.
+    - Flexible departure: pass when_start/when_end as the earliest/latest
+      departure and trip_days as the stay length; each departure is paired with
+      a return trip_days later.
+    - Omit all dates to use a default upcoming window. Profile defaults fill
+      anything omitted. Returns a per-agent narrated report plus the fares.
     """
     with service.session() as ctx:
         return service.search_cash(
             ctx, destination=destination, origin=origin, destination_city=destination_city,
-            cabin=cabin, when_start=when_start, when_end=when_end, max_price_usd=max_price_usd,
-            trip_days=trip_days, notify=notify,
+            cabin=cabin, when_start=when_start, when_end=when_end, return_date=return_date,
+            max_price_usd=max_price_usd, trip_days=trip_days, notify=notify,
         )
 
 

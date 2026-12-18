@@ -75,8 +75,10 @@ def _default_window(days_out: int = 30, span: int = 90) -> tuple[str, str]:
 
 
 def _build_route(profile: TravelerProfile, *, origin, destination, destination_city,
-                 cabin, when_start, when_end, max_price_usd, trip_days, neighborhoods) -> RouteConfig:
+                 cabin, when_start, when_end, max_price_usd, trip_days, neighborhoods,
+                 return_date="") -> RouteConfig:
     origin = (origin or (profile.home_airports[0] if profile.home_airports else "")).upper()
+    stay = trip_days or profile.trip_days or 7
     if not when_start or not when_end:
         when_start, when_end = _default_window()
     return RouteConfig(
@@ -88,11 +90,13 @@ def _build_route(profile: TravelerProfile, *, origin, destination, destination_c
         cabins=[cabin or profile.cabin],
         date_windows=[DateWindow(start=when_start, end=when_end)],
         neighborhoods=neighborhoods or [],
-        trip_days=trip_days or profile.trip_days,
+        trip_days=stay,
         cash=CashConfig(
             enabled=True,
             cabin=cabin or profile.cabin,
             max_price_usd=max_price_usd if max_price_usd is not None else profile.budget_cash_usd,
+            return_date=return_date or "",
+            stay_days=stay,
         ),
     )
 
@@ -106,6 +110,7 @@ def search_cash(
     cabin: str = "",
     when_start: str = "",
     when_end: str = "",
+    return_date: str = "",
     max_price_usd: Optional[float] = None,
     trip_days: int = 0,
     neighborhoods: Optional[list[str]] = None,
@@ -124,7 +129,7 @@ def search_cash(
     route = _build_route(
         profile, origin=origin, destination=destination, destination_city=destination_city,
         cabin=cabin, when_start=when_start, when_end=when_end, max_price_usd=max_price_usd,
-        trip_days=trip_days, neighborhoods=neighborhoods,
+        trip_days=trip_days, neighborhoods=neighborhoods, return_date=return_date,
     )
     if not route.origin:
         return ("I don't know your home airport yet — tell me where you fly from "

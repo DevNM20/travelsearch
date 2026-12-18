@@ -57,25 +57,47 @@ def evaluate_fare(ctx: AgentContext, route: RouteConfig, fare: CashFare) -> dict
     return {"fires": fires, "reason": reason, "baseline": baseline, "drop_pct": round(drop_pct, 4)}
 
 
-def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
-    cabin = route.cash.cabin
-    fares: list[CashFare] = []
+def _round_trip_pairs(route: RouteConfig) -> list[tuple[str, str]]:
+    """The (outbound, return) date pairs to price. Always round trips.
+
+    With an explicit return_date, price exactly that one outbound/return pair.
+    Otherwise sample departures across the window and pair each with a return
+    `stay_days` later, so the traveler gets a full round-trip price.
+    """
+    stay = route.cash.stay_days or route.trip_days or 7
+    if route.cash.return_date:
+        outbound = (route.date_windows[0].start[:10] if route.date_windows else "")
+        return [(outbound, route.cash.return_date[:10])] if outbound else []
+    pairs: list[tuple[str, str]] = []
     for dw in route.date_windows:
         for d in sample_dates(dw.start, dw.end, route.cash.sample_every_days, route.cash.max_samples):
             try:
-                offers = ctx.fares.search(route.origin, route.destination, d, cabin)
-            except Exception:  # noqa: BLE001 — one bad date/API hiccup must not kill the route
+                ret = (date.fromisoformat(d) + timedelta(days=stay)).isoformat()
+            except ValueError:
                 continue
-            for o in offers:
-                if o["price_usd"] <= 0:
-                    continue
-                fares.append(
-                    CashFare(
-                        carrier=o["carrier"], price_usd=o["price_usd"], currency=o["currency"],
-                        price_original=o["price_original"], date=o["date"] or d,
-                        cabin=cabin, stops=o["stops"], booking_url=o.get("deep_link", ""),
-                    )
+            pairs.append((d, ret))
+    return pairs
+
+
+def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
+    cabin = route.cash.cabin
+    fares: list[CashFare] = []
+    for dep, ret in _round_trip_pairs(route):
+        try:
+            offers = ctx.fares.search(route.origin, route.destination, dep, cabin, return_date=ret)
+        except Exception:  # noqa: BLE001 — one bad date/API hiccup must not kill the route
+            continue
+        for o in offers:
+            if o["price_usd"] <= 0:
+                continue
+            fares.append(
+                CashFare(
+                    carrier=o["carrier"], price_usd=o["price_usd"], currency=o["currency"],
+                    price_original=o["price_original"], date=o["date"] or dep,
+                    return_date=o.get("return_date") or ret,
+                    cabin=cabin, stops=o["stops"], booking_url=o.get("deep_link", ""),
                 )
+            )
     return fares
 
 

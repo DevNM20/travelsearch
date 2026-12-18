@@ -200,7 +200,31 @@ def test_cash_end_to_end_mock(ctx):
     assert "aviasales" not in cash.markdown
     # The fixture includes NH (ANA) and UA (United) — show their direct sites.
     assert "ana.co.jp" in cash.markdown or "united.com" in cash.markdown
+    # Round trip: both legs carried, shown, and in the compare link — never one-way.
+    assert cash.deal.best_fare.return_date
+    assert "⇄" in cash.markdown and "→" in cash.markdown
+    assert "returning" in cash.booking_url
     assert cash.itinerary.clusters
+
+
+def test_provider_round_trip_populates_return_date():
+    from travelsearch.providers.travelpayouts import TravelpayoutsClient
+
+    offers = TravelpayoutsClient(token=None, mock=True).search(
+        "JFK", "HND", "2027-01-17", return_date="2027-01-24")
+    assert offers and all(o["return_date"] for o in offers)
+
+
+def test_search_explicit_round_trip_links_both_dates(ctx):
+    from travelsearch import service
+
+    report = service.search_cash(
+        ctx, destination="HND", origin="JFK",
+        when_start="2027-01-17", return_date="2027-01-24",
+        max_price_usd=0, notify=False)
+    assert "⇄" in report                      # round-trip framing
+    assert "returning" in report              # Google Flights round-trip query
+    assert " one-way" not in report.lower()   # never offered one-way
 
 
 def cash_watcher_mod():
