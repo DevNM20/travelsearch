@@ -241,12 +241,16 @@ def run_watch(ctx: AgentContext) -> str:
                 "'JFK-HND:700:Tokyo,JFK-LHR:500:London'.")
     reports: list[str] = []
     for r in specs:
-        reports.append(search_cash(
-            ctx,
-            destination=r["destination"],
-            origin=r["origin"],
-            destination_city=r["destination_city"],
-            max_price_usd=r["max_price_usd"],
-            notify=True,
-        ))
+        label = f"{r['origin']}→{r['destination']}"
+        try:
+            reports.append(search_cash(
+                ctx,
+                destination=r["destination"],
+                origin=r["origin"],
+                destination_city=r["destination_city"],
+                max_price_usd=r["max_price_usd"],
+                notify=True,
+            ))
+        except Exception as e:  # noqa: BLE001 — one route must not abort the sweep
+            reports.append(f"⚠️ {label} check failed: {e}")
     return f"Checked {len(specs)} route(s).\n\n" + "\n\n====\n\n".join(reports)

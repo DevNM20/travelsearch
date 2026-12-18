@@ -62,7 +62,11 @@ def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
     fares: list[CashFare] = []
     for dw in route.date_windows:
         for d in sample_dates(dw.start, dw.end, route.cash.sample_every_days, route.cash.max_samples):
-            for o in ctx.fares.search(route.origin, route.destination, d, cabin):
+            try:
+                offers = ctx.fares.search(route.origin, route.destination, d, cabin)
+            except Exception:  # noqa: BLE001 — one bad date/API hiccup must not kill the route
+                continue
+            for o in offers:
                 if o["price_usd"] <= 0:
                     continue
                 fares.append(
