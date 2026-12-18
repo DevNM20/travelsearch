@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "ID": "mock-1",
+      "Route": {"OriginAirport": "JFK", "DestinationAirport": "HND"},
+      "Date": "2026-03-12",
+      "Source": "ana",
+      "JAvailable": true,
+      "JMileageCost": "88000",
+      "JTaxesFees": "180",
+      "JRemainingSeats": 2,
+      "FAvailable": false,
+      "FMileageCost": "0",
+      "FRemainingSeats": 0
+    },
+    {
+      "ID": "mock-2",
+      "Route": {"OriginAirport": "JFK", "DestinationAirport": "HND"},
+      "Date": "2026-03-18",
+      "Source": "virgin_atlantic",
+      "JAvailable": true,
+      "JMileageCost": "60000",
+      "JTaxesFees": "250",
+      "JRemainingSeats": 4,
+      "FAvailable": false
+    },
+    {
+      "ID": "mock-3",
+      "Route": {"OriginAirport": "JFK", "DestinationAirport": "HND"},
+      "Date": "2026-03-21",
+      "Source": "united",
+      "JAvailable": true,
+      "JMileageCost": "95000",
+      "JTaxesFees": "45",
+      "JRemainingSeats": 1,
+      "FAvailable": true,
+      "FMileageCost": "120000",
+      "FTaxesFees": "45",
+      "FRemainingSeats": 1
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+"""Service layer: the actual work behind the connector tools.
+
+Separated from the MCP transport (server.py) so it can be unit-tested directly.
+Orchestrates the named agents for a cash search and narrates what each one did,
+using the traveler's custom agent names.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import date, timedelta
+from typing import Iterator, Optional
+
+from . import db
+from .agents import alerter, cash_watcher, concierge
+from .config import CashConfig, DateWindow, RouteConfig, Settings, load_settings
+from .context import AgentContext
+from .profile import TravelerProfile, onboarding_questions
+
+
+@contextmanager
+def session(settings: Optional[Settings] = None) -> Iterator[AgentContext]:
+    """Build a fresh context (own DB connection) for one request."""
+    settings = settings or load_settings()
+    conn = db.connect(settings.db_path)
+    db.init_db(conn)
+    ctx = AgentContext.build(settings, conn, use_llm=False)  # Claude app is the brain
+    try:
+        yield ctx
+    finally:
+        conn.close()
+
+
+# --- Profile ---------------------------------------------------------------
+
+
+def get_profile(ctx: AgentContext) -> TravelerProfile:
+    data = db.load_profile_data(ctx.conn)
+    return TravelerProfile(**data) if data else TravelerProfile()
+
+
+def profile_exists(ctx: AgentContext) -> bool:
+    return db.load_profile_data(ctx.conn) is not None
+
+
+def save_profile(ctx: AgentContext, updates: dict) -> TravelerProfile:
+    """Merge `updates` into the stored profile (create if none) and persist."""
+    current = db.load_profile_data(ctx.conn) or {}
+    current.update({k: v for k, v in updates.items() if v is not None})
+    profile = TravelerProfile(**current)  # validate
+    db.save_profile_data(ctx.conn, profile.model_dump())
+    return profile
+
+
+def set_agent_names(ctx: AgentContext, names: dict) -> TravelerProfile:
+    profile = get_profile(ctx)
+    merged = dict(profile.agent_names)
+    for key, value in names.items():
+        if key in merged and value:
+            merged[key] = value
+    return save_profile(ctx, {"agent_names": merged})
+
+
+def questions() -> list[str]:
+    return onboarding_questions()
+
+
+# --- Search (cash) ---------------------------------------------------------
+
+
+def _default_window(days_out: int = 30, span: int = 90) -> tuple[str, str]:
+    start = date.today() + timedelta(days=days_out)
+    return start.isoformat(), (start + timedelta(days=span)).isoformat()
+
+
+def _build_route(profile: TravelerProfile, *, origin, destination, destination_city,
+                 cabin, when_start, when_end, max_price_usd, trip_days, neighborhoods) -> RouteConfig:
+    origin = (origin or (profile.home_airports[0] if profile.home_airports else "")).upper()
+    if not when_start or not when_end:
+        when_start, when_end = _default_window()
+    return RouteConfig(
+        id="ASK",
+        origin=origin,
+        destination=(destination or "").upper(),
+        destination_city=destination_city or "",
+        programs=[],
+        cabins=[cabin or profile.cabin],
+        date_windows=[DateWindow(start=when_start, end=when_end)],
+        neighborhoods=neighborhoods or [],
+        trip_days=trip_days or profile.trip_days,
+        cash=CashConfig(
+            enabled=True,
+            cabin=cabin or profile.cabin,
+            max_price_usd=max_price_usd if max_price_usd is not None else profile.budget_cash_usd,
+        ),
+    )
+
+
+def search_cash(
+    ctx: AgentContext,
+    *,
+    destination: str,
+    origin: str = "",
+    destination_city: str = "",
+    cabin: str = "",
+    when_start: str = "",
+    when_end: str = "",
+    max_price_usd: Optional[float] = None,
+    trip_days: int = 0,
+    neighborhoods: Optional[list[str]] = None,
+    notify: bool = True,
+) -> str:
+    """Run the cash pipeline and return a per-agent narrated report (Markdown)."""
+    profile = get_profile(ctx)
+    p_scout, p_banker, p_conc, p_herald = (
+        profile.agent("scout"), profile.agent("banker"),
+        profile.agent("concierge"), profile.agent("herald"),
+    )
+
+    if not destination:
+        return "I need a destination (city or airport) to search."
+
+    route = _build_route(
+        profile, origin=origin, destination=destination, destination_city=destination_city,
+        cabin=cabin, when_start=when_start, when_end=when_end, max_price_usd=max_price_usd,
+        trip_days=trip_days, neighborhoods=neighborhoods,
+    )
+    if not route.origin:
+        return ("I don't know your home airport yet — tell me where you fly from "
+                "(or include it in the request), and I'll search.")
+
+    ctx.settings.routes.append(route)  # so Concierge can resolve id "ASK"
+
+    lines: list[str] = []
+    target = route.cash.max_price_usd
+
+    # 🔭 Scout — search cash fares
+    deal, stats = cash_watcher.search_with_report(ctx, route)
+    scope = f"{stats['dates']} date(s) on {route.origin}→{route.destination}"
+    if stats["fares"]:
+        cheap = f"cheapest ${stats['cheapest']:,.0f}"
+        cheap += f" on {stats.get('cheapest_carrier', '?')}" if deal else ""
+        lines.append(f"🔭 **{p_scout}** searched {scope} → {stats['fares']} fares, {cheap}.")
+    else:
+        lines.append(f"🔭 **{p_scout}** searched {scope} → no fares returned "
+                     f"(check the route/dates, or Travelpayouts coverage).")
+
+    lines.append(f"💳 **{p_banker}** is on standby — points search is off in the free plan "
+                 f"(flip it on later with an award key).")
+
+    if deal is None:
+        bar = f"at/below ${target:,.0f}" if target else "below its usual baseline"
+        lines.append(f"🗺️ **{p_conc}** is holding — no fare came in {bar} this time.")
+        lines.insert(0, f"🧭 **Team {profile.team_name}** — no deal yet for "
+                        f"{route.origin}→{route.destination}.\n")
+        return "\n".join(lines)
+
+    # 🗺️ Concierge — itinerary
+    itinerary = concierge.build_itinerary_for(ctx, route.id, route.destination)
+    nb = ", ".join(c.name for c in itinerary.clusters) or "key areas"
+    lines.append(f"🗺️ **{p_conc}** built a {itinerary.trip_days}-day {itinerary.destination} plan "
+                 f"across {nb}, ~${itinerary.daily_total_usd:,.0f}/day.")
+
+    # 📣 Herald — assemble + DM
+    digest = alerter.build_cash_digest(ctx, deal, itinerary)
+    if notify:
+        sent = _notify(ctx, profile, digest)
+        if sent == "dm":
+            lines.append(f"📣 **{p_herald}** sent the details to your Discord DMs.")
+        elif sent == "channel":
+            lines.append(f"📣 **{p_herald}** posted the details to your Discord channel.")
+        else:
+            lines.append(f"📣 **{p_herald}** has the alert ready (Discord not configured yet).")
+    else:
+        lines.append(f"📣 **{p_herald}** is holding the alert (you asked not to notify).")
+
+    header = (f"🧭 **Team {profile.team_name}** — deal found: "
+              f"{route.origin}→{route.destination}, ${deal.best_fare.price_usd:,.0f}\n")
+    return header + "\n".join(lines) + "\n\n---\n\n" + digest.markdown
+
+
+def _notify(ctx: AgentContext, profile: TravelerProfile, digest) -> str:
+    """Prefer a Discord DM (bot); fall back to the channel webhook. Dedupes."""
+    key = digest.deal.dedupe_key()
+    if db.already_alerted(ctx.conn, key):
+        return "dup"
+    embed = alerter._cash_embed(digest)
+    # Profile DB is ephemeral on free hosts; fall back to the env-configured id.
+    user_id = profile.discord_user_id or ctx.settings.discord_user_id
+    if (ctx.discord_bot.bot_token or ctx.settings.mock) and user_id:
+        ctx.discord_bot.dm(user_id, f"**{digest.title}**", embeds=[embed])
+        db.mark_alerted(ctx.conn, key)
+        return "dm"
+    if ctx.discord.webhook_url or ctx.settings.mock:
+        ctx.discord.send(f"**{digest.title}**", embeds=[embed])
+        db.mark_alerted(ctx.conn, key)
+        return "channel"
+    return "none"

@@ -1,0 +1,39 @@
+{
+  "success": true,
+  "currency": "usd",
+  "data": [
+    {
+      "origin": "JFK",
+      "destination": "HND",
+      "price": 612.40,
+      "airline": "NH",
+      "flight_number": 9,
+      "departure_at": "2026-03-12T11:00:00-04:00",
+      "transfers": 1,
+      "duration": 1020,
+      "link": "/search/JFK1203HND1?t=mock-nh"
+    },
+    {
+      "origin": "JFK",
+      "destination": "HND",
+      "price": 548.90,
+      "airline": "ZG",
+      "flight_number": 24,
+      "departure_at": "2026-03-18T09:30:00-04:00",
+      "transfers": 0,
+      "duration": 840,
+      "link": "/search/JFK1803HND1?t=mock-zg"
+    },
+    {
+      "origin": "JFK",
+      "destination": "HND",
+      "price": 905.00,
+      "airline": "UA",
+      "flight_number": 79,
+      "departure_at": "2026-03-21T18:15:00-04:00",
+      "transfers": 0,
+      "duration": 860,
+      "link": "/search/JFK2103HND1?t=mock-ua"
+    }
+  ]
+}

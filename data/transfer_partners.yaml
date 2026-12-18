@@ -1,0 +1,96 @@
+# Credit-card transferable-currency → airline-program ruleset.
+# Edit ratios/bonuses as programs change. `bonus` entries have an expiry date;
+# the Strategist ignores expired bonuses (compared against today's date).
+#
+# ratio: points_out per 1 point_in (1.0 = 1:1).
+# low_surcharge: booking awards through this program on the given airline
+#   typically avoids large fuel surcharges (alliance "sweet spot").
+
+currencies:
+  chase_ur:
+    name: Chase Ultimate Rewards
+    partners:
+      united:
+        name: United MileagePlus
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+      ana:
+        name: ANA Mileage Club
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+      virgin_atlantic:
+        name: Virgin Atlantic Flying Club
+        ratio: 1.0
+        alliance: skyteam_partner
+        low_surcharge: false
+      air_canada:
+        name: Air Canada Aeroplan
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+
+  amex_mr:
+    name: Amex Membership Rewards
+    partners:
+      ana:
+        name: ANA Mileage Club
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+      virgin_atlantic:
+        name: Virgin Atlantic Flying Club
+        ratio: 1.0
+        alliance: skyteam_partner
+        low_surcharge: false
+      british_airways:
+        name: British Airways Executive Club (Avios)
+        ratio: 1.0
+        alliance: oneworld
+        low_surcharge: false
+      air_canada:
+        name: Air Canada Aeroplan
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+
+  citi_typ:
+    name: Citi ThankYou Points
+    partners:
+      virgin_atlantic:
+        name: Virgin Atlantic Flying Club
+        ratio: 1.0
+        alliance: skyteam_partner
+        low_surcharge: false
+      jal:
+        name: JAL Mileage Bank (via partner)
+        ratio: 1.0
+        alliance: oneworld
+        low_surcharge: true
+
+  capital_one:
+    name: Capital One Miles
+    partners:
+      british_airways:
+        name: British Airways Executive Club (Avios)
+        ratio: 1.0
+        alliance: oneworld
+        low_surcharge: false
+      air_canada:
+        name: Air Canada Aeroplan
+        ratio: 1.0
+        alliance: star_alliance
+        low_surcharge: true
+
+# Time-limited transfer bonuses. bonus_pct is added to the base ratio
+# (e.g. 0.30 = 30% bonus → 1 point becomes 1.30 program miles).
+bonuses:
+  - from: amex_mr
+    to: virgin_atlantic
+    bonus_pct: 0.30
+    expires: 2026-12-31
+  - from: chase_ur
+    to: air_canada
+    bonus_pct: 0.10
+    expires: 2026-12-31

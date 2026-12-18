@@ -1,0 +1,20 @@
+# Render blueprint — deploy the TravelSearch connector on the free plan.
+# In the Render dashboard: New → Blueprint → point at this repo.
+# Then set the secret env vars (marked sync:false) in the service settings.
+services:
+  - type: web
+    name: travelsearch
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CONNECTOR_TOKEN     # shared secret; use the same value in Claude's connector header
+        sync: false
+      - key: TRAVELPAYOUTS_TOKEN  # free Travelpayouts/Aviasales Data API token (cash fares)
+        sync: false
+      - key: DISCORD_BOT_TOKEN   # for DMs (from the Discord Developer Portal)
+        sync: false
+      - key: DISCORD_USER_ID     # your numeric Discord id — who the bot DMs
+        sync: false
+      - key: TRAVELSEARCH_DB
+        value: /tmp/travelsearch.db

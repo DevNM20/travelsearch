@@ -1,0 +1,24 @@
+# Offline fallback POIs, keyed by city neighborhood. Used by the deterministic
+# Concierge path (mock / --no-llm) so the pipeline produces a real itinerary
+# without network access. The LLM Concierge discovers fresh, top-rated spots
+# via web search instead and only falls back to this seed if search returns
+# nothing.
+
+Shinjuku:
+  - {name: "Omoide Yokocho (Memory Lane) izakayas", category: food, rating: 4.4}
+  - {name: "Tsunahachi (tempura)", category: food, rating: 4.3}
+  - {name: "Shinjuku Gyoen National Garden", category: activity, rating: 4.6}
+  - {name: "Tokyo Metropolitan Government Observation Decks", category: activity, rating: 4.4}
+Shibuya:
+  - {name: "Shibuya Crossing", category: activity, rating: 4.5}
+  - {name: "Nonbei Yokocho (Drunkard's Alley)", category: food, rating: 4.3}
+  - {name: "d47 Shokudo (regional teishoku)", category: food, rating: 4.2}
+  - {name: "Miyashita Park", category: activity, rating: 4.1}
+Asakusa:
+  - {name: "Senso-ji Temple", category: activity, rating: 4.6}
+  - {name: "Nakamise-dori street food", category: food, rating: 4.3}
+  - {name: "Daikokuya Tempura", category: food, rating: 4.2}
+Ginza:
+  - {name: "Ginza Sushi-ichi", category: food, rating: 4.5}
+  - {name: "Tsukiji Outer Market", category: food, rating: 4.5}
+  - {name: "Ginza Six rooftop garden", category: activity, rating: 4.2}

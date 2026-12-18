@@ -1,0 +1,49 @@
+# TravelSearch configuration. Copy to config.yaml and edit for your targets.
+
+# Where the SQLite baseline/state file lives.
+db_path: travelsearch.db
+
+# Point/mile balances you hold in transferable-currency programs.
+# Used by the Strategist to check a path is actually affordable for you.
+point_balances:
+  chase_ur: 120000
+
+# Which transferable-point currencies you actually hold. This restricts the
+# award search to programs you can reach. With only a Chase Sapphire Preferred,
+# keep this as just chase_ur — the Watcher will then only surface ANA / United /
+# Virgin Atlantic / Aeroplan award seats (Chase UR partners), and the Strategist
+# will only recommend Chase transfers. Leave empty to consider every currency.
+owned_currencies:
+  - chase_ur
+
+# Deal trigger thresholds (the Watcher's deterministic guardrail).
+thresholds:
+  # Flag when award miles drop at least this fraction below the route baseline.
+  drop_pct: 0.15
+  # Also flag any newly-opened saver-award seat even without a price drop.
+  flag_new_saver_seats: true
+  # Ignore options whose cash taxes/surcharges exceed this (USD).
+  max_surcharge_usd: 400
+
+home_currency: USD
+
+# Routes to monitor. origin/destination are IATA airport or metro codes.
+routes:
+  - id: NYC-TYO
+    origin: JFK
+    destination: HND
+    programs: [ana, jal, virgin_atlantic, united, american]
+    cabins: [business, first]
+    date_windows:
+      - start: 2026-03-01
+        end: 2026-03-31
+    # Neighborhoods the Concierge should cluster the itinerary around.
+    neighborhoods: [Shinjuku, Shibuya, Asakusa, Ginza]
+    trip_days: 6
+    # Cash-fare monitoring for this route (paid tickets, via Travelpayouts).
+    cash:
+      enabled: true
+      cabin: economy
+      max_price_usd: 650      # alert when a fare is at/below this (0 = only on drops)
+      sample_every_days: 3    # probe every Nth date in each window
+      max_samples: 10         # cap API calls per window
