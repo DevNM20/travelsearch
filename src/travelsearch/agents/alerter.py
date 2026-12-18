@@ -126,9 +126,39 @@ def send(ctx: AgentContext, digest: Digest, force: bool = False) -> bool:
 # --- Cash digests -----------------------------------------------------------
 
 
-def cash_booking_link(deal: CashDeal) -> str:
-    q = quote_plus(f"Flights from {deal.origin} to {deal.destination} on {deal.best_fare.date}")
+def _google_flights_link(origin: str, destination: str, date: str) -> str:
+    q = quote_plus(f"Flights from {origin} to {destination} on {date}")
     return f"https://www.google.com/travel/flights?q={q}"
+
+
+def fare_link(deal: CashDeal, fare) -> str:
+    """The direct link for one fare: the provider's deep link, else Google Flights."""
+    return fare.booking_url or _google_flights_link(deal.origin, deal.destination, fare.date)
+
+
+def cash_booking_link(deal: CashDeal) -> str:
+    """Primary link for the alert: the best fare's direct link, else a search."""
+    return fare_link(deal, deal.best_fare)
+
+
+def _fare_line(deal: CashDeal, fare) -> str:
+    stops = "nonstop" if fare.stops == 0 else f"{fare.stops} stop(s)"
+    return f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {fare.date} — [book]({fare_link(deal, fare)})"
+
+
+def _ranked_fares(deal: CashDeal, limit: int = 5) -> list:
+    """Cheapest distinct fares, best first (dedup by carrier/date/price/link)."""
+    seen: set = set()
+    out: list = []
+    for fare in sorted(deal.fares or [deal.best_fare], key=lambda x: x.price_usd):
+        key = (fare.carrier, fare.date, round(fare.price_usd, 2), fare.booking_url)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(fare)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def render_cash_markdown(digest: CashDigest) -> str:
@@ -139,13 +169,18 @@ def render_cash_markdown(digest: CashDigest) -> str:
     )
     drop = f" ({d.drop_pct * 100:.0f}% below baseline)" if d.drop_pct else ""
     stops = "nonstop" if f.stops == 0 else f"{f.stops} stop(s)"
+    # Up to 5 cheapest distinct fares, best first, each with its own link.
+    ranked = _ranked_fares(d, 5)
     lines = [
         f"# 💵 {reason}: {d.origin} → {d.destination} in {f.cabin.title()}",
         "",
         f"**${f.price_usd:,.0f}** on {f.carrier} ({stops}) for {f.date}{drop}.",
         "",
-        "## 💳 How to book",
-        f"🔗 {digest.booking_url}",
+        "## 💳 Book this fare",
+        f"🔗 {cash_booking_link(d)}",
+        "",
+        "## ✈️ Cheapest options found",
+        *[_fare_line(d, x) for x in ranked],
         "",
         "## 🗺️ Itinerary",
         it.summary_md,
@@ -166,7 +201,10 @@ def build_cash_digest(ctx: AgentContext, deal: CashDeal, itinerary: Itinerary) -
 
 
 def _cash_embed(digest: CashDigest) -> dict:
-    f = digest.deal.best_fare
+    d = digest.deal
+    f = d.best_fare
+    ranked = _ranked_fares(d, 5)
+    links = "\n".join(_fare_line(d, x) for x in ranked)[:1024]
     return {
         "title": digest.title,
         "description": f"{'Nonstop' if f.stops == 0 else str(f.stops) + ' stop(s)'} on {f.carrier}, {f.date}.",
@@ -175,6 +213,7 @@ def _cash_embed(digest: CashDigest) -> dict:
             {"name": "Price", "value": f"${f.price_usd:,.0f}", "inline": True},
             {"name": "Cabin", "value": f.cabin.title(), "inline": True},
             {"name": "Date", "value": f.date, "inline": True},
+            {"name": "✈️ Book a fare", "value": links or "—", "inline": False},
             {
                 "name": "Daily budget",
                 "value": f"~${digest.itinerary.daily_total_usd:,.0f} in {digest.itinerary.destination}",

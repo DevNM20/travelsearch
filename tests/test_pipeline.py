@@ -195,7 +195,11 @@ def test_cash_end_to_end_mock(ctx):
     assert cash is not None and cash.kind == "cash"
     # Cheapest firing fare in the fixture is $548.90.
     assert cash.deal.best_fare.price_usd == pytest.approx(548.90)
-    assert "google.com/travel/flights" in cash.booking_url
+    # Booking link is the provider's real per-fare deep link (not a generic search).
+    assert cash.deal.best_fare.booking_url.startswith("https://www.aviasales.com/search/")
+    assert cash.booking_url == cash.deal.best_fare.booking_url
+    # The digest lists each cheap fare with its own booking link.
+    assert cash.markdown.count("[book](") >= 1
     assert cash.itinerary.clusters
 
 

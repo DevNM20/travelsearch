@@ -161,6 +161,7 @@ class CashFare(BaseModel):
     date: str = ""
     cabin: str = "economy"
     stops: int = 0
+    booking_url: str = ""  # direct link to this fare (from the data provider)
 
 
 class CashDeal(BaseModel):

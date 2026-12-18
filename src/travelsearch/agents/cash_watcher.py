@@ -69,7 +69,7 @@ def _collect_fares(ctx: AgentContext, route: RouteConfig) -> list[CashFare]:
                     CashFare(
                         carrier=o["carrier"], price_usd=o["price_usd"], currency=o["currency"],
                         price_original=o["price_original"], date=o["date"] or d,
-                        cabin=cabin, stops=o["stops"],
+                        cabin=cabin, stops=o["stops"], booking_url=o.get("deep_link", ""),
                     )
                 )
     return fares
