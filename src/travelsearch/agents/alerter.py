@@ -126,24 +126,55 @@ def send(ctx: AgentContext, digest: Digest, force: bool = False) -> bool:
 # --- Cash digests -----------------------------------------------------------
 
 
+# Operating-carrier IATA code → the airline's own booking site. We link here so
+# tickets are bought DIRECT (better service for cancellations/changes/irrops),
+# never through a third-party OTA. Unknown carriers fall back to Google Flights.
+_AIRLINE_SITE = {
+    "AA": "https://www.aa.com", "UA": "https://www.united.com",
+    "DL": "https://www.delta.com", "B6": "https://www.jetblue.com",
+    "AS": "https://www.alaskaair.com", "WN": "https://www.southwest.com",
+    "NK": "https://www.spirit.com", "F9": "https://www.flyfrontier.com",
+    "AF": "https://www.airfrance.us", "KL": "https://www.klm.com",
+    "LH": "https://www.lufthansa.com", "BA": "https://www.britishairways.com",
+    "VS": "https://www.virginatlantic.com", "IB": "https://www.iberia.com",
+    "AY": "https://www.finnair.com", "LX": "https://www.swiss.com",
+    "NH": "https://www.ana.co.jp", "JL": "https://www.jal.co.jp",
+    "AI": "https://www.airindia.com", "SQ": "https://www.singaporeair.com",
+    "CX": "https://www.cathaypacific.com", "TG": "https://www.thaiairways.com",
+    "CA": "https://www.airchina.com", "MU": "https://www.ceair.com",
+    "CZ": "https://www.csair.com", "QR": "https://www.qatarairways.com",
+    "EK": "https://www.emirates.com", "TK": "https://www.turkishairlines.com",
+    "ET": "https://www.ethiopianairlines.com", "PR": "https://www.philippineairlines.com",
+    "EY": "https://www.etihad.com", "QF": "https://www.qantas.com",
+}
+
+
 def _google_flights_link(origin: str, destination: str, date: str) -> str:
     q = quote_plus(f"Flights from {origin} to {destination} on {date}")
     return f"https://www.google.com/travel/flights?q={q}"
 
 
+def airline_site(carrier: str) -> str:
+    """The operating airline's own booking site, or '' if unknown."""
+    return _AIRLINE_SITE.get((carrier or "").upper(), "")
+
+
 def fare_link(deal: CashDeal, fare) -> str:
-    """The direct link for one fare: the provider's deep link, else Google Flights."""
-    return fare.booking_url or _google_flights_link(deal.origin, deal.destination, fare.date)
+    """Primary link to compare/book a fare: Google Flights (hands off to the
+    airline's own site to book direct), never the OTA deep link."""
+    return _google_flights_link(deal.origin, deal.destination, fare.date)
 
 
 def cash_booking_link(deal: CashDeal) -> str:
-    """Primary link for the alert: the best fare's direct link, else a search."""
     return fare_link(deal, deal.best_fare)
 
 
 def _fare_line(deal: CashDeal, fare) -> str:
     stops = "nonstop" if fare.stops == 0 else f"{fare.stops} stop(s)"
-    return f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {fare.date} — [book]({fare_link(deal, fare)})"
+    site = airline_site(fare.carrier)
+    direct = f" · [book direct on {fare.carrier}]({site})" if site else ""
+    return (f"- **${fare.price_usd:,.0f}** {fare.carrier} · {stops} · {fare.date} — "
+            f"[compare]({fare_link(deal, fare)}){direct}")
 
 
 def _ranked_fares(deal: CashDeal, limit: int = 5) -> list:
@@ -171,13 +202,18 @@ def render_cash_markdown(digest: CashDigest) -> str:
     stops = "nonstop" if f.stops == 0 else f"{f.stops} stop(s)"
     # Up to 5 cheapest distinct fares, best first, each with its own link.
     ranked = _ranked_fares(d, 5)
+    best_site = airline_site(f.carrier)
+    book_lines = [f"- Compare on [Google Flights]({cash_booking_link(d)}) (it hands you off to book on the airline's own site)"]
+    if best_site:
+        book_lines.append(f"- Or book direct on [{f.carrier}'s website]({best_site}) — best for changes/cancellations")
+    book_lines.append("_Tip: always book on the airline's own site, not a third-party, so you get full service if plans change._")
     lines = [
         f"# 💵 {reason}: {d.origin} → {d.destination} in {f.cabin.title()}",
         "",
         f"**${f.price_usd:,.0f}** on {f.carrier} ({stops}) for {f.date}{drop}.",
         "",
-        "## 💳 Book this fare",
-        f"🔗 {cash_booking_link(d)}",
+        "## 💳 How to book (direct with the airline)",
+        *book_lines,
         "",
         "## ✈️ Cheapest options found",
         *[_fare_line(d, x) for x in ranked],
